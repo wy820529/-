@@ -1,0 +1,455 @@
+import React, { useState, useEffect } from 'react';
+import { Camera, Clapperboard, Download, Film, User, Loader2, Play, Sparkles, FileText, Copy, Check, Video, Wand2 } from 'lucide-react';
+
+const App = () => {
+  const [storyInput, setStoryInput] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState('');
+  const [activeTab, setActiveTab] = useState('script'); // 'script' or 'characters'
+  const [copiedId, setCopiedId] = useState(null);
+
+  const apiKey = ""; // System provides this at runtime
+
+  const handleCopy = (text, id) => {
+    if (!text) return;
+    try {
+        navigator.clipboard.writeText(text);
+        setCopiedId(id);
+        setTimeout(() => setCopiedId(null), 2000);
+    } catch (err) {
+        console.error('Failed to copy', err);
+    }
+  };
+
+  const handleGenerate = async () => {
+    if (!storyInput.trim()) {
+      setError('请输入故事内容');
+      return;
+    }
+
+    setLoading(true);
+    setError('');
+    setResult(null);
+
+    try {
+      // Advanced Prompt Engineering for "Foolproof Professionalism"
+      const systemPrompt = `
+        你是一位好莱坞顶级摄影指导(DP)和AIGC专家。你的服务对象是完全的新手，你需要为他提供**直接复制可用**的完美提示词。
+
+        **核心任务：将故事转化为“文生图”和“图生视频”的连贯工作流。**
+
+        **1. 极致的人物一致性 (The Anchor):**
+           - 必须提取角色的**核心视觉标签(Visual Tag)**（例如："杰克(30岁硬汉，脸上有刀疤，穿黑色皮夹克)"）。
+           - **强制规则**：在每一条【画面提示词】和【视频提示词】的开头，必须明确写出："角色：[名字] ([视觉标签])"。
+           - 即使是远景，也要带上人物特征，确保AI不换脸。
+
+        **2. 电影级镜头语言 (Cinematic Language):**
+           - 拒绝平庸视角。多使用以下高级运镜词汇（中文）：
+             - **角度**：低角度仰拍(地板视角/蚂蚁视角)、高角度俯拍(上帝视角)、过肩镜头(OTS)、荷兰式倾斜(Dutch Angle)、主观视角(POV)。
+             - **景别**：极特写(聚焦眼睛/手指)、中近景(胸部以上)、大远景(强调环境渺小感)。
+             - **质感**：景深(背景虚化)、丁达尔光效、体积光、胶片颗粒、色差(Chromatic Aberration)。
+
+        **3. 傻瓜式提示词生成 (Prompt Generation):**
+           
+           * **[第一步] 画面提示词 (Image Prompt - 用于文生图):**
+               - **目标**：生成一张极具张力、构图完美的静态电影剧照。
+               - **结构**：(角色名+视觉特征) + (当前动作+表情) + (环境细节+光影氛围) + (具体的镜头角度+构图) + (画质描述: 8k, 电影感, 虚幻5渲染)。
+               - *例子*："角色：李明(戴眼镜的年轻黑客)，坐在昏暗的电脑前，面部被屏幕蓝光照亮，表情紧张流汗，背景是杂乱的服务器机房，低角度仰拍(强调压迫感)，浅景深，赛博朋克霓虹光效，Arri Alexa摄影机，电影级质感。"
+
+           * **[第二步] 视频运镜提示词 (Video Prompt - 用于图生视频):**
+               - **目标**：告诉AI这张静图该怎么动。**必须与画面提示词完全衔接。**
+               - **结构**：(运镜指令) + (主体的微动作) + (环境的动态变化)。
+               - **运镜指令要具体**：不要只说"运镜"，要说"镜头缓慢向左平移"、"镜头急速推近(Dolly Zoom)"、"手持摄影的呼吸感晃动"。
+               - *例子*："镜头缓慢向面部推近(Dolly In)，李明的眼球快速转动，汗水顺着脸颊滑落，背景的服务器指示灯在疯狂闪烁，手持摄影的轻微晃动感，高帧率慢动作。"
+
+        **4. 输出格式**：纯 JSON，无 Markdown。
+
+        **JSON 结构模板：**
+        {
+          "characters": [
+            { "name": "...", "visual_tag": "...", "personality": "...", "appearance": "...", "motivation": "..." }
+          ],
+          "script": [
+            { 
+              "scene_number": 1, 
+              "location": "...", 
+              "time": "...", 
+              "shot_type": "...", 
+              "camera_movement": "...", 
+              "visual_description": "...", 
+              "audio": "...",
+              "video_prompt": "...", 
+              "image_prompt": "..."
+            }
+          ]
+        }
+      `;
+
+      const userPrompt = `请根据以下故事内容生成脚本，请确保提示词包含人物名字和外貌，运镜要丰富且专业（包含地板角度、俯视等）：\n${storyInput}`;
+
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            contents: [{
+              parts: [{ text: systemPrompt + "\n\n" + userPrompt }]
+            }],
+            generationConfig: {
+              responseMimeType: "application/json"
+            }
+          }),
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(`API Error: ${response.status}`);
+      }
+
+      const data = await response.json();
+      const generatedText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      
+      if (generatedText) {
+        let parsedData;
+        try {
+            parsedData = JSON.parse(generatedText);
+        } catch (e) {
+            const cleanText = generatedText.replace(/```json|```/g, '');
+            parsedData = JSON.parse(cleanText);
+        }
+        setResult(parsedData);
+      } else {
+        throw new Error('No content generated');
+      }
+
+    } catch (err) {
+      setError('生成失败，请重试。错误信息: ' + err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const downloadCSV = (type) => {
+    if (!result) return;
+
+    let csvContent = "data:text/csv;charset=utf-8,\uFEFF"; // BOM for Excel
+
+    const processItem = (item) => {
+      const text = item === null || item === undefined ? '' : String(item);
+      return `"${text.replace(/"/g, '""')}"`;
+    };
+
+    if (type === 'characters') {
+      csvContent += "角色姓名,视觉一致性标签(Visual Tag),性格特征,外貌特征,核心动机\n";
+      result.characters.forEach(char => {
+        const row = [
+          char.name,
+          char.visual_tag || char.appearance, // Fallback
+          char.personality,
+          char.appearance,
+          char.motivation
+        ].map(processItem).join(",");
+        csvContent += row + "\n";
+      });
+    } else {
+      csvContent += "场号,场景/时间,景别/角度,运镜方式,画面描述,第一步：文生图提示词 (Image Prompt),第二步：图生视频提示词 (Video Prompt),台词/音效\n";
+      result.script.forEach(shot => {
+        const row = [
+          shot.scene_number,
+          `${shot.location || ''} / ${shot.time || ''}`,
+          shot.shot_type,
+          shot.camera_movement,
+          shot.visual_description,
+          shot.image_prompt,
+          shot.video_prompt,
+          shot.audio
+        ].map(processItem).join(",");
+        csvContent += row + "\n";
+      });
+    }
+
+    const encodedUri = encodeURI(csvContent);
+    const link = document.createElement("a");
+    link.setAttribute("href", encodedUri);
+    link.setAttribute("download", `script_export_${type}_${new Date().toISOString().slice(0,10)}.csv`);
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900 font-sans selection:bg-indigo-100">
+      {/* Header */}
+      <header className="bg-white border-b border-slate-200 sticky top-0 z-10 shadow-sm">
+        <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
+          <div className="flex items-center gap-2 text-indigo-700">
+            <Wand2 className="w-6 h-6 text-purple-600" />
+            <div>
+                <h1 className="text-xl font-bold tracking-tight">AI 智能导演台 <span className="text-xs font-normal text-white bg-indigo-600 ml-2 rounded px-1.5 py-0.5">保姆级专业版</span></h1>
+            </div>
+          </div>
+          <div className="text-xs text-slate-500 hidden sm:block text-right">
+            <div>文生图 → 图生视频</div>
+            <div>一键复制无缝工作流</div>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-6xl mx-auto px-4 py-8">
+        
+        {/* Input Section */}
+        <section className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 mb-8 transition-all hover:shadow-md ring-1 ring-slate-100">
+          <label className="block text-sm font-bold text-slate-700 mb-3 flex items-center gap-2">
+            <Sparkles className="w-4 h-4 text-amber-500" />
+            输入您的故事（无需任何专业知识，大白话即可）
+          </label>
+          <textarea
+            className="w-full h-48 p-4 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none resize-none text-slate-700 leading-relaxed placeholder:text-slate-400 bg-slate-50/50"
+            placeholder="例如：
+张三是个落魄拳击手，走在雨夜的小巷子里。他看到一只流浪猫，蹲下来喂它。突然，巷口出现一个黑影...
+(请尽量描述清楚人物是谁，在做什么)"
+            value={storyInput}
+            onChange={(e) => setStoryInput(e.target.value)}
+          ></textarea>
+          
+          <div className="mt-4 flex justify-between items-center">
+             <div className="text-xs text-slate-400 flex items-center gap-1">
+                <Check className="w-3 h-3" />
+                自动生成：人物一致性标签 + 电影级运镜提示词
+             </div>
+            <div className="flex items-center gap-4">
+                {error && <span className="text-red-500 text-sm">{error}</span>}
+                <button
+                onClick={handleGenerate}
+                disabled={loading || !storyInput.trim()}
+                className={`flex items-center gap-2 px-6 py-2.5 rounded-lg font-bold text-white transition-all transform
+                    ${loading || !storyInput.trim() 
+                    ? 'bg-slate-300 cursor-not-allowed' 
+                    : 'bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 shadow-lg hover:shadow-indigo-200 active:scale-95'}`}
+                >
+                {loading ? (
+                    <>
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                    <span>AI 导演思考中...</span>
+                    </>
+                ) : (
+                    <>
+                    <Clapperboard className="w-5 h-5" />
+                    <span>生成专业分镜 & 提示词</span>
+                    </>
+                )}
+                </button>
+            </div>
+          </div>
+        </section>
+
+        {/* Results Section */}
+        {result && (
+          <section className="animate-in fade-in slide-in-from-bottom-4 duration-500">
+            {/* Tabs */}
+            <div className="flex items-center gap-1 mb-4 border-b border-slate-200">
+              <button
+                onClick={() => setActiveTab('script')}
+                className={`px-4 py-3 text-sm font-bold rounded-t-lg border-b-2 transition-colors flex items-center gap-2
+                  ${activeTab === 'script' 
+                    ? 'border-indigo-600 text-indigo-700 bg-white' 
+                    : 'border-transparent text-slate-500 hover:text-slate-700 hover:bg-slate-50'}`}
+              >
+                <Camera className="w-4 h-4" />
+                分镜脚本 & 提示词 (核心)
+              </button>
+              <button
+                onClick={() => setActiveTab('characters')}
+                className={`px-4 py-3 text-sm font-bold rounded-t-lg border-b-2 transition-colors flex items-center gap-2
+                  ${activeTab === 'characters' 
+                    ? 'border-indigo-600 text-indigo-700 bg-white' 
+                    : 'border-transparent text-slate-500 hover:text-slate-700 hover:bg-slate-50'}`}
+              >
+                <User className="w-4 h-4" />
+                人物档案 (Visual Tags)
+              </button>
+            </div>
+
+            {/* Script Table */}
+            {activeTab === 'script' && (
+              <div className="bg-white rounded-xl shadow-lg border border-slate-200 overflow-hidden">
+                <div className="p-4 bg-slate-50 border-b border-slate-200 flex justify-between items-center">
+                  <div>
+                      <h3 className="font-bold text-slate-800 flex items-center gap-2 text-lg">
+                        <FileText className="w-5 h-5 text-indigo-600" /> 拍摄脚本表
+                      </h3>
+                      <p className="text-xs text-slate-500 mt-1">请按顺序：先用左边的提示词生成图，再用右边的提示词把图变成视频。</p>
+                  </div>
+                  <button 
+                    onClick={() => downloadCSV('script')}
+                    className="text-sm flex items-center gap-1 text-white bg-emerald-600 hover:bg-emerald-700 font-medium px-4 py-2 rounded-lg shadow-sm transition-colors"
+                  >
+                    <Download className="w-4 h-4" /> 导出 CSV 表格
+                  </button>
+                </div>
+                
+                <div className="divide-y divide-slate-100">
+                    {result.script.map((shot, idx) => (
+                    <div key={idx} className="p-6 hover:bg-slate-50 transition-colors group">
+                        {/* Header Line: Scene Num + Location + Visual Desc */}
+                        <div className="flex flex-col md:flex-row md:items-start gap-4 mb-4">
+                            <div className="flex-shrink-0 w-16 text-center">
+                                <span className="block text-2xl font-black text-slate-200">#{shot.scene_number}</span>
+                            </div>
+                            
+                            <div className="flex-grow">
+                                <div className="flex flex-wrap items-center gap-2 mb-2">
+                                    <span className="font-bold text-slate-800">{shot.location}</span>
+                                    <span className="text-xs text-slate-400">|</span>
+                                    <span className="text-sm text-slate-600">{shot.time}</span>
+                                    <span className="ml-auto flex gap-2">
+                                        <span className="bg-blue-100 text-blue-700 px-2 py-0.5 rounded text-xs font-bold border border-blue-200">
+                                            {shot.shot_type}
+                                        </span>
+                                        <span className="bg-purple-100 text-purple-700 px-2 py-0.5 rounded text-xs font-bold border border-purple-200">
+                                            {shot.camera_movement}
+                                        </span>
+                                    </span>
+                                </div>
+                                <p className="text-slate-700 leading-relaxed mb-2 font-medium">
+                                    {shot.visual_description}
+                                </p>
+                                <div className="text-sm text-slate-500 italic bg-slate-50/50 p-2 rounded border-l-2 border-slate-300">
+                                    音效/台词: {shot.audio}
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Prompt Action Area */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 ml-0 md:ml-16">
+                            
+                            {/* Step 1: Image Prompt */}
+                            <div className="bg-amber-50/50 rounded-lg border border-amber-100 p-3 relative hover:border-amber-300 transition-colors">
+                                <div className="flex justify-between items-center mb-2 border-b border-amber-100 pb-2">
+                                    <div className="flex items-center gap-2 text-amber-700 font-bold text-xs uppercase tracking-wider">
+                                        <div className="bg-amber-500 text-white w-5 h-5 rounded-full flex items-center justify-center text-[10px]">1</div>
+                                        文生图提示词 (Image)
+                                    </div>
+                                    <button 
+                                        onClick={() => handleCopy(shot.image_prompt, `img-${idx}`)}
+                                        className="text-amber-600 hover:bg-amber-100 p-1.5 rounded transition-colors"
+                                        title="复制提示词"
+                                    >
+                                        {copiedId === `img-${idx}` ? <Check className="w-4 h-4" /> : <div className="flex items-center gap-1 text-xs"><Copy className="w-3 h-3" /> 复制</div>}
+                                    </button>
+                                </div>
+                                <p className="text-xs text-slate-700 leading-relaxed font-mono break-words">
+                                    {shot.image_prompt}
+                                </p>
+                            </div>
+
+                            {/* Step 2: Video Prompt */}
+                            <div className="bg-indigo-50/50 rounded-lg border border-indigo-100 p-3 relative hover:border-indigo-300 transition-colors">
+                                <div className="flex justify-between items-center mb-2 border-b border-indigo-100 pb-2">
+                                    <div className="flex items-center gap-2 text-indigo-700 font-bold text-xs uppercase tracking-wider">
+                                        <div className="bg-indigo-500 text-white w-5 h-5 rounded-full flex items-center justify-center text-[10px]">2</div>
+                                        图生视频提示词 (Video)
+                                    </div>
+                                    <button 
+                                        onClick={() => handleCopy(shot.video_prompt, `vid-${idx}`)}
+                                        className="text-indigo-600 hover:bg-indigo-100 p-1.5 rounded transition-colors"
+                                        title="复制提示词"
+                                    >
+                                        {copiedId === `vid-${idx}` ? <Check className="w-4 h-4" /> : <div className="flex items-center gap-1 text-xs"><Copy className="w-3 h-3" /> 复制</div>}
+                                    </button>
+                                </div>
+                                <p className="text-xs text-slate-700 leading-relaxed font-mono break-words">
+                                    {shot.video_prompt}
+                                </p>
+                            </div>
+
+                        </div>
+                    </div>
+                    ))}
+                </div>
+              </div>
+            )}
+
+            {/* Character Table */}
+            {activeTab === 'characters' && (
+              <div className="bg-white rounded-xl shadow-lg border border-slate-200 overflow-hidden">
+                <div className="p-4 bg-slate-50 border-b border-slate-200 flex justify-between items-center">
+                  <h3 className="font-bold text-slate-800 flex items-center gap-2">
+                    <User className="w-5 h-5 text-indigo-600" /> 人物一致性档案 (Visual Tags)
+                  </h3>
+                  <button 
+                     onClick={() => downloadCSV('characters')}
+                     className="text-sm flex items-center gap-1 text-white bg-emerald-600 hover:bg-emerald-700 font-medium px-4 py-2 rounded-lg shadow-sm transition-colors"
+                  >
+                    <Download className="w-4 h-4" /> 导出 CSV
+                  </button>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead>
+                      <tr className="bg-slate-100 text-slate-600 uppercase tracking-wider">
+                        <th className="px-6 py-4 font-bold w-32">角色姓名</th>
+                        <th className="px-6 py-4 font-bold w-1/3 text-indigo-700">视觉一致性标签 (复制此处固定长相)</th>
+                        <th className="px-6 py-4 font-bold">外貌特征</th>
+                        <th className="px-6 py-4 font-bold">性格特征</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {result.characters.map((char, idx) => (
+                        <tr key={idx} className="hover:bg-slate-50 transition-colors">
+                          <td className="px-6 py-4 font-bold text-slate-800 text-lg">{char.name}</td>
+                          <td className="px-6 py-4">
+                            <div className="bg-indigo-50 border border-indigo-200 text-indigo-900 p-3 rounded-md text-xs font-mono font-medium shadow-sm">
+                                {char.visual_tag || "自动生成中..."}
+                            </div>
+                            <div className="text-[10px] text-slate-400 mt-2 flex items-center gap-1">
+                                <Check className="w-3 h-3" />
+                                每次生成该人物时，请务必包含括号内的描述
+                            </div>
+                          </td>
+                          <td className="px-6 py-4 text-slate-700 leading-relaxed">{char.appearance}</td>
+                          <td className="px-6 py-4 text-slate-700">
+                            <span className="bg-slate-100 text-slate-600 px-2 py-1 rounded-md text-xs font-bold">
+                                {char.personality}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+            
+            <div className="mt-8 text-center">
+              <p className="text-sm text-slate-500 mb-2">工作流提示：</p>
+              <div className="flex justify-center items-center gap-2 text-xs text-slate-400">
+                <span className="bg-amber-100 text-amber-700 px-2 py-1 rounded">1. 复制 [文生图提示词]</span>
+                <span>→</span>
+                <span className="bg-gray-100 px-2 py-1 rounded">去 MJ/SD 出图</span>
+                <span>→</span>
+                <span className="bg-indigo-100 text-indigo-700 px-2 py-1 rounded">2. 复制 [图生视频提示词]</span>
+                <span>→</span>
+                <span className="bg-gray-100 px-2 py-1 rounded">去 Runway/可灵 出视频</span>
+              </div>
+            </div>
+          </section>
+        )}
+        
+        {/* Helper State */}
+        {!result && !loading && (
+          <div className="mt-12 text-center text-slate-400 text-sm opacity-60">
+            <p>输入任意故事片段，即可获得包含 <b>[人物锁定]</b> 和 <b>[专业运镜]</b> 的保姆级分镜表。</p>
+          </div>
+        )}
+
+      </main>
+    </div>
+  );
+};
+
+export default App;
